@@ -37,9 +37,9 @@ local function BuildLayout(parent, y)
         function() return R().width end, Set(function(v) R().width = v end)); y = y - h
     _, h = W:Slider(parent, "Height", y, 60, 800, 1,
         function() return R().height end, Set(function(v) R().height = v end)); y = y - h
-    _, h = W:Slider(parent, "Tab Strip Height", y, 16, 40, 1,
-        function() return R().tabStrip end, Set(function(v) R().tabStrip = v end)); y = y - h
-    _, h = W:Slider(parent, "Tab Strip Opacity", y, 0, 1, 0.05,
+    _, h = W:Slider(parent, "Title Strip Height", y, 16, 40, 1,
+        function() return R().titleStrip end, Set(function(v) R().titleStrip = v end)); y = y - h
+    _, h = W:Slider(parent, "Title Strip Opacity", y, 0, 1, 0.05,
         function() return R().stripAlpha end, Set(function(v) R().stripAlpha = v end)); y = y - h
     _, h = W:Slider(parent, "Font Size", y, 8, 24, 1,
         function() return R().fontSize end, Set(function(v) R().fontSize = v end)); y = y - h
@@ -64,8 +64,8 @@ local function BuildMessages(parent, y)
     _, h = W:SectionHeader(parent, "SHOWN IN THE LOOT / TRADE PANEL", y); y = y - h
     for _, cat in ipairs(ns.CATS) do
         _, h = W:Toggle(parent, cat.label, y,
-            function() local r = R().route[cat.key]; return r ~= nil and r ~= "hidden" end,
-            Set(function(v) R().route[cat.key] = v and "show" or "hidden" end)); y = y - h
+            function() return R().shown[cat.key] == true end,
+            Set(function(v) R().shown[cat.key] = v and true or false end)); y = y - h
     end
 
     _, h = W:SectionHeader(parent, "DISPLAY", y); y = y - h
@@ -76,15 +76,15 @@ local function BuildMessages(parent, y)
         function() return R().historyLines end, Set(function(v) R().historyLines = v end),
         "Lines kept across reloads and logins (per character). 0 turns it off."); y = y - h
     _, h = W:Button(parent, "Clear Panel", y, function()
-        if not Prebuild() then ns.RightPanel:ClearTab() end
+        if not Prebuild() then ns.RightPanel:Clear() end
     end); y = y - h
 
     _, h = W:SectionHeader(parent, "MAIN CHAT", y); y = y - h
     _, h = W:Button(parent, "Move These Out Of Main Chat", y, function()
-        if not Prebuild() then ns.Setup.ConfirmMove() end
+        if not Prebuild() then ns.MainChat.ConfirmMove() end
     end); y = y - h
     _, h = W:Button(parent, "Restore Main Chat", y, function()
-        if not Prebuild() then ns.Setup.ConfirmRestore() end
+        if not Prebuild() then ns.MainChat.ConfirmRestore() end
     end); y = y - h
 
     return math.abs(y)

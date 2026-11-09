@@ -2,7 +2,7 @@
 --  EllesmereUIDualChat - Right panel (read-only message panel)
 --
 --  ElvUI's right chat, rebuilt as our OWN frames: a panel with a single
---  "Loot / Trade" tab and one combined message view (LineView.lua), fed
+--  "Loot / Trade" title strip and one combined message view (LineView.lua), fed
 --  directly from chat events (loot, money, xp, reputation, Trade, ...).
 --
 --  It is not a Blizzard chat window, so there is no edit box, it can never
@@ -36,21 +36,19 @@ local CATS = {
     { key = "trade",      label = "Trade channel",   channel = { id = 2,  name = "trade" } },
 }
 ns.CATS = CATS
-local CAT_BY_KEY, CAT_BY_EVENT = {}, {}
+local CAT_BY_EVENT = {}
 for _, c in ipairs(CATS) do
-    CAT_BY_KEY[c.key] = c
     for _, e in ipairs(c.events or {}) do CAT_BY_EVENT[e] = c end
 end
 
-local panel, content, strip, tab, view = nil, nil, nil, nil, nil
+local panel, content, strip, title, view = nil, nil, nil, nil, nil
 
 local function DB() return ns.db.right end
 local function CDB() return ns.cdb end
 
--- Whether a category is shown in the panel ("hidden" = not shown).
-local function Targets(cat)
-    local r = DB().route[cat.key]
-    return r ~= nil and r ~= "hidden"
+-- Whether the panel shows this message category (Messages options page).
+local function IsShownCat(cat)
+    return DB().shown[cat.key] == true
 end
 
 -------------------------------------------------------------------------------
@@ -92,20 +90,20 @@ end
 -------------------------------------------------------------------------------
 --  Delivery
 -------------------------------------------------------------------------------
-local function History() return CDB().history[1] end
+local function SavedLines() return CDB().savedLines end
 
-local function HistoryAdd(text, r, g, b)
+local function SaveLine(text, r, g, b)
     local n = DB().historyLines or 0
     if n <= 0 or ns.IsSecret(text) or type(text) ~= "string" then return end
-    local h = History()
+    local h = SavedLines()
     h[#h + 1] = { text, r, g, b }
     while #h > n do table.remove(h, 1) end
 end
 
-local function Deliver(_, text, r, g, b)
+local function Deliver(text, r, g, b)
     if not view then return end
     if not pcall(view.AddMessage, view, text, r, g, b) then return end
-    HistoryAdd(text, r, g, b)
+    SaveLine(text, r, g, b)
 end
 
 -- Other addons' chat filters (spam filters etc.) run on our lines too.
@@ -153,7 +151,7 @@ end
 local function OnChannel(event, ...)
     local zoneID, baseName = select(7, ...), select(9, ...)
     local cat = MatchChannel(zoneID, baseName)
-    if not cat or not Targets(cat) then return end
+    if not cat or not IsShownCat(cat) then return end
     local drop, a = RunFilters(event, ...)
     if drop then return end
     local text, author, _, _, _, flags, _, index, base, _, lineID, guid = unpack(a, 1, a.n)
@@ -177,19 +175,19 @@ local function OnChannel(event, ...)
         ok, line = pcall(function() return Timestamp() .. text end)
         if not ok then line = text end
     end
-    Deliver(cat, line, r, g, b)
+    Deliver(line, r, g, b)
 end
 
 local function OnSystemish(event, ...)
     local cat = CAT_BY_EVENT[event]
-    if not cat or not Targets(cat) then return end
+    if not cat or not IsShownCat(cat) then return end
     local drop, a = RunFilters(event, ...)
     if drop then return end
     local text = a[1]
     if not text then return end
     local r, g, b = TypeColor(cat.color)
     local ok, line = pcall(function() return Timestamp() .. text end)
-    Deliver(cat, ok and line or text, r, g, b)
+    Deliver(ok and line or text, r, g, b)
 end
 
 local ev = CreateFrame("Frame")
@@ -206,7 +204,7 @@ local function RegisterMessageEvents()
     if not ns.db.enabled then return end
     local needChannel = false
     for _, c in ipairs(CATS) do
-        if Targets(c) then
+        if IsShownCat(c) then
             if c.channel then needChannel = true end
             for _, e in ipairs(c.events or {}) do pcall(ev.RegisterEvent, ev, e) end
         end
@@ -278,8 +276,8 @@ local function NewView()
     return v
 end
 
--- The single tab, as ElvUI's right chat shows it: a label only.
-local function NewTab()
+-- The title at the top left, as ElvUI's right chat shows its one tab.
+local function NewTitle()
     local t = CreateFrame("Frame", nil, strip)
     t.text = t:CreateFontString(nil, "OVERLAY")
     ns.SetFont(t.text, 11)
@@ -291,22 +289,22 @@ local function NewTab()
     return t
 end
 
-function RP:UpdateTabs()
-    if not tab then return end
-    local name = DB().tabName
+function RP:UpdateTitle()
+    if not title then return end
+    local name = DB().title
     if not name or name == "" then name = "Loot / Trade" end
-    ns.SetFont(tab.text, 11)
-    tab.text:SetText(name)
-    tab.text:SetTextColor(1, 1, 1, 1)
-    tab:ClearAllPoints()
-    tab:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", 4, 0)
-    tab:SetSize(max(40, tab.text:GetStringWidth() + 20), strip:GetHeight())
+    ns.SetFont(title.text, 11)
+    title.text:SetText(name)
+    title.text:SetTextColor(1, 1, 1, 1)
+    title:ClearAllPoints()
+    title:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", 4, 0)
+    title:SetSize(max(40, title.text:GetStringWidth() + 20), strip:GetHeight())
     local ar, ag, ab = ns.AccentColor()
-    tab.line:SetColorTexture(ar, ag, ab, 1)
+    title.line:SetColorTexture(ar, ag, ab, 1)
 end
 
-local function ReplayHistory()
-    for _, l in ipairs(History()) do
+local function ReplaySavedLines()
+    for _, l in ipairs(SavedLines()) do
         if type(l[1]) == "string" then pcall(view.AddMessage, view, l[1], l[2], l[3], l[4]) end
     end
 end
@@ -332,11 +330,10 @@ end
 
 local function ApplyPanelSize()
     panel:SetSize(max(120, DB().width), max(60, DB().height))
-    strip:SetHeight(max(16, DB().tabStrip))
+    strip:SetHeight(max(16, DB().titleStrip))
 end
 
 function RP:GetFrame() return panel end
-function RP:HasPinned() return true end
 function RP:IsCollapsed() return CDB().collapsed == true end
 
 function RP:ApplyLayout()
@@ -350,14 +347,14 @@ function RP:ApplyLayout()
     view:ApplyStyle(DB().fontSize, DB().maxLines)
     -- Saved history follows a lowered "Saved Lines" setting right away.
     local keep = max(0, DB().historyLines or 0)
-    local h = History()
+    local h = SavedLines()
     while #h > keep do table.remove(h, 1) end
     local collapsed = self:IsCollapsed() and not ns.IsUnlockActive()
     content:SetShown(not collapsed)
     strip:SetShown(not collapsed)
     panel.bg:SetShown(not collapsed)
     panel.border:SetShown(not collapsed)
-    self:UpdateTabs()
+    self:UpdateTitle()
     RegisterMessageEvents()
 end
 
@@ -366,9 +363,9 @@ function RP:ToggleCollapsed()
     self:ApplyLayout()
 end
 
-function RP:ClearTab()
+function RP:Clear()
     if view then view:Clear() end
-    wipe(History())
+    wipe(SavedLines())
     ns.Print("Cleared the right panel.")
 end
 
@@ -393,7 +390,7 @@ function RP:Create()
     content:SetPoint("TOPLEFT", strip, "BOTTOMLEFT")
     content:SetPoint("BOTTOMRIGHT")
 
-    tab = NewTab()
+    title = NewTitle()
     view = NewView()
     view:ApplyStyle(DB().fontSize, DB().maxLines)  -- font must exist before any AddMessage
     filterProxy = view.frame  -- filters get a real frame as `self`
@@ -447,7 +444,7 @@ end
 
 function RP:Init()
     self:Create()
-    ReplayHistory()
+    ReplaySavedLines()
     view:ScrollToBottom()
     RegisterUnlock()
 end

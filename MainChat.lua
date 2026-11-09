@@ -18,13 +18,13 @@ local ADDON_NAME, ns = ...
 if not ns.DC then return end
 local EUI = ns.EUI
 
-local Setup = {}
-ns.Setup = Setup
+local MainChat = {}
+ns.MainChat = MainChat
 
 local REQUIRED = { "GetChatWindowMessages", "GetChatWindowChannels", "AddChatWindowMessages",
     "RemoveChatWindowMessages", "AddChatWindowChannel", "RemoveChatWindowChannel" }
 
-function Setup.Available()
+function MainChat.Available()
     for _, fn in ipairs(REQUIRED) do
         if type(_G[fn]) ~= "function" then return false, fn end
     end
@@ -57,9 +57,8 @@ local function MainChannels()
     return out
 end
 
-local function Routed(cat)
-    local r = ns.db.right.route[cat.key]
-    return r and r ~= "hidden"
+local function IsShownCat(cat)
+    return ns.db.right.shown[cat.key] == true
 end
 
 local function ChannelMatches(cat, name)
@@ -74,7 +73,7 @@ local function Plan()
     local present = MainGroups()
     local mainCh = MainChannels()
     for _, cat in ipairs(ns.CATS) do
-        if Routed(cat) then
+        if IsShownCat(cat) then
             if cat.group and present[cat.group] then groups[#groups + 1] = cat.group end
             for _, ch in ipairs(mainCh) do
                 if ChannelMatches(cat, ch) and not tContains(channels, ch) then
@@ -133,12 +132,12 @@ end
 
 local function Precheck()
     if InCombatLockdown() then ns.Print("Not in combat."); return false end
-    local ok, missing = Setup.Available()
+    local ok, missing = MainChat.Available()
     if not ok then ns.Print("This client lacks %s; can't change the main chat.", missing); return false end
     return true
 end
 
-function Setup.ConfirmMove()
+function MainChat.ConfirmMove()
     if not Precheck() then return end
     local groups, channels = Plan()
     if #groups == 0 and #channels == 0 then
@@ -152,7 +151,7 @@ function Setup.ConfirmMove()
         function() WriteMove(groups, channels) end)
 end
 
-function Setup.ConfirmRestore()
+function MainChat.ConfirmRestore()
     if not Precheck() then return end
     if not ns.cdb.moved then
         ns.Print("Nothing was moved out of the main chat on this character.")

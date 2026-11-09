@@ -357,8 +357,6 @@ local function CreateBar(side)
     return bar
 end
 
--- Kept as a no-op: the right panel still calls it after layout changes.
-function DB:UpdateToggle() end
 
 -------------------------------------------------------------------------------
 --  Layout
