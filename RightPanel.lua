@@ -501,6 +501,10 @@ local function RegisterUnlock()
             order = 610,
             getFrame = function() return panel end,
             getSize = function() return panel:GetWidth(), panel:GetHeight() end,
+            -- The mover also wraps the right data bar hanging under the panel
+            -- (it moves with the panel anyway). Width/height fields and resize
+            -- still mean the panel alone.
+            getBottomExtra = function() return BarReserve() end,
             isHidden = function() return not ns.db.enabled end,
             setWidth = function(_, w)
                 DB().width = max(120, floor(w + 0.5))
