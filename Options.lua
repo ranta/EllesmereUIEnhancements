@@ -39,10 +39,12 @@ local function BuildLayout(parent, y)
         function() return R().height end, Set(function(v) R().height = v end)); y = y - h
     _, h = W:Slider(parent, "Title Strip Height", y, 16, 40, 1,
         function() return R().titleStrip end, Set(function(v) R().titleStrip = v end)); y = y - h
-    _, h = W:Slider(parent, "Title Strip Opacity", y, 0, 1, 0.05,
-        function() return R().stripAlpha end, Set(function(v) R().stripAlpha = v end)); y = y - h
-    _, h = W:Slider(parent, "Font Size", y, 8, 24, 1,
-        function() return R().fontSize end, Set(function(v) R().fontSize = v end)); y = y - h
+    _, h = W:Slider(parent, "Font Size", y, 0, 24, 1,
+        function() return R().fontSize end, Set(function(v) R().fontSize = v end),
+        "0 follows the main chat's font size."); y = y - h
+    _, h = W:Toggle(parent, "Fade With Main Chat", y,
+        function() return R().fadeWithChat end, Set(function(v) R().fadeWithChat = v end),
+        "The panel and data bars follow EllesmereUI Chat's idle fade and visibility. Hovering the panel shows it fully."); y = y - h
 
     _, h = W:SectionHeader(parent, "ACTIONS", y); y = y - h
     _, h = W:Button(parent, "Reset Panel Position", y, function()

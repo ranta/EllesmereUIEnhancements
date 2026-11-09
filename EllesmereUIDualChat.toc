@@ -2,7 +2,7 @@
 ## Title: |cff0cd29fEllesmereUI|r Dual Chat
 ## Notes: ElvUI-style read-only right chat panel (loot, Trade, ...) and data bars for EllesmereUI Chat.
 ## Author: Eemeli
-## Version: 0.7.0
+## Version: 0.8.0
 ## Dependencies: EllesmereUI
 ## OptionalDeps: EllesmereUIChat
 ## SavedVariables: EllesmereUIDualChatDB
@@ -10,8 +10,10 @@
 ## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
 
 Core.lua
+Skin.lua
 LineView.lua
 RightPanel.lua
 MainChat.lua
 DataBars.lua
+Fade.lua
 Options.lua

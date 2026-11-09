@@ -34,7 +34,6 @@ ns.DEFAULTS = {
         height = 180,
         position = nil,          -- { point, relPoint, x, y } (unlock mode)
         titleStrip = 24,           -- height of the title strip at the top
-        stripAlpha = 0.45,
         title = "Loot / Trade",
         -- Message categories the panel shows (keys: ns.CATS in RightPanel.lua).
         -- ElvUI's Loot / Trade set; Crafting is off there too.
@@ -43,7 +42,8 @@ ns.DEFAULTS = {
             honor = true, rep = true, skill = true, tradeskill = false,
             trade = true,
         },
-        fontSize = 12,
+        fontSize = 0,            -- 0 = same as the main chat window
+        fadeWithChat = true,     -- follow EllesmereUI Chat's idle fade / visibility
         timestamps = true,       -- uses Blizzard's timestamp format setting
         maxLines = 500,
         historyLines = 100,      -- lines kept across reloads (0 = off)
@@ -188,6 +188,7 @@ end
 function ns.Refresh()
     if ns.RightPanel then ns.RightPanel:ApplyLayout() end
     if ns.DataBars then ns.DataBars:ApplyLayout() end
+    if ns.Fade then ns.Fade.Refresh() end
 end
 
 -------------------------------------------------------------------------------
@@ -214,7 +215,7 @@ end)
 -------------------------------------------------------------------------------
 --  Slash command
 -------------------------------------------------------------------------------
-local HELP = "/dualchat [options] | toggle | clear | reset"
+local HELP = "/dualchat [options] | test | toggle | clear | reset"
 SLASH_EUIDUALCHAT1 = "/dualchat"
 SLASH_EUIDUALCHAT2 = "/euidc"
 SlashCmdList.EUIDUALCHAT = function(msg)
@@ -222,6 +223,8 @@ SlashCmdList.EUIDUALCHAT = function(msg)
     local RP = ns.RightPanel
     if msg == "toggle" then
         RP:ToggleCollapsed()
+    elseif msg == "test" then
+        RP:Test()
     elseif msg == "clear" then
         RP:Clear()
     elseif msg == "reset" then

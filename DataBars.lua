@@ -334,11 +334,7 @@ local function CreateBar(side)
     local bar = CreateFrame("Frame", "EllesmereUIDualChat" .. side .. "DataBar", UIParent)
     bar:SetFrameStrata("LOW")
     bar:SetFrameLevel(2)
-    bar.bg = bar:CreateTexture(nil, "BACKGROUND")
-    bar.bg:SetAllPoints()
-    bar.border = CreateFrame("Frame", nil, bar)
-    bar.border:SetAllPoints()
-    ns.AddBorder(bar.border, 1, 1, 1, 0.12)
+    bar.skin = ns.Skin.New(bar)  -- same look as the chat panels (Skin.lua)
     bar.slots = {}
     for i = 1, 3 do
         local s = CreateFrame("Button", nil, bar)
@@ -362,24 +358,32 @@ end
 --  Layout
 -------------------------------------------------------------------------------
 local function StyleBar(bar)
-    local b = BDB()
-    local r, g, bl, a = ns.ChatBgColor()
-    bar.bg:SetColorTexture(r, g, bl, a)
-    bar.bg:SetShown(b.backdrop)
-    bar.border:SetShown(b.backdrop)
-    for _, s in ipairs(bar.slots) do ns.SetFont(s.text, 11) end
+    ns.Skin.Paint(bar.skin, BDB().backdrop)
+    local c = ns.ChatSettings()
+    local size = (c and c.tabFontSize) or 11
+    for _, s in ipairs(bar.slots) do ns.SetFont(s.text, size) end
 end
 
 local function LayoutSlots(bar)
-    local w = bar:GetWidth()
+    local pad = ns.Skin.Padding()
+    local w = bar:GetWidth() - 2 * pad
     if w <= 0 then return end
     local n = #bar.slots
     local sw = w / n
     for i, s in ipairs(bar.slots) do
         s:ClearAllPoints()
-        s:SetPoint("TOPLEFT", bar, "TOPLEFT", (i - 1) * sw, 0)
+        s:SetPoint("TOPLEFT", bar, "TOPLEFT", pad + (i - 1) * sw, 0)
         s:SetSize(sw, bar:GetHeight())
     end
+end
+
+function DB:GetBars() return bars end
+
+-- Fade.lua: a fully faded bar must not catch clicks.
+function DB:SetMouseEnabled(side, on)
+    local bar = bars[side]
+    if not bar then return end
+    for _, s in ipairs(bar.slots) do s:EnableMouse(on) end
 end
 
 local function AnchorLeft(bar)

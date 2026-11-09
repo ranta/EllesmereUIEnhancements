@@ -100,10 +100,17 @@ local function SaveLine(text, r, g, b)
     while #h > n do table.remove(h, 1) end
 end
 
+local testing = false  -- /dualchat test lines are shown but never saved
+local testCount = 0
+
 local function Deliver(text, r, g, b)
     if not view then return end
     if not pcall(view.AddMessage, view, text, r, g, b) then return end
-    SaveLine(text, r, g, b)
+    if testing then
+        testCount = testCount + 1
+    else
+        SaveLine(text, r, g, b)
+    end
 end
 
 -- Other addons' chat filters (spam filters etc.) run on our lines too.
@@ -190,14 +197,72 @@ local function OnSystemish(event, ...)
     Deliver(ok and line or text, r, g, b)
 end
 
-local ev = CreateFrame("Frame")
-ev:SetScript("OnEvent", function(_, event, ...)
+local function Dispatch(event, ...)
     if event == "CHAT_MSG_CHANNEL" then
         OnChannel(event, ...)
     else
         OnSystemish(event, ...)
     end
-end)
+end
+
+local ev = CreateFrame("Frame")
+ev:SetScript("OnEvent", function(_, event, ...) Dispatch(event, ...) end)
+
+-------------------------------------------------------------------------------
+--  /dualchat test: sample lines through the real event path (formatting,
+--  filters, shown categories, links), so the panel can be checked without
+--  waiting for loot. Nothing is sent anywhere; it only feeds our own panel.
+-------------------------------------------------------------------------------
+local function Fmt(pattern, fallback, ...)
+    local ok, s = pcall(string.format, pattern or fallback, ...)
+    if ok then return s end
+    return fallback:format(...)
+end
+
+local SAMPLE_ITEMS = {
+    { 2589,  "Linen Cloth",  "ffffffff" },
+    { 818,   "Tigerseye",    "ff1eff00" },
+    { 1210,  "Shadowgem",    "ff1eff00" },
+    { 19019, "Thunderfury, Blessed Blade of the Windseeker", "ffff8000" },
+}
+
+local function SampleLink(i)
+    local it = SAMPLE_ITEMS[i]
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if getInfo then
+        local ok, _, link = pcall(getInfo, it[1])
+        if ok and type(link) == "string" then return link end
+    end
+    return ("|c%s|Hitem:%d::::::::1:::::::|h[%s]|h|r"):format(it[3], it[1], it[2])
+end
+
+function RP:Test()
+    if not view then return end
+    local me = UnitName("player") or "You"
+    local guid = UnitGUID("player")
+    local events = {
+        { "CHAT_MSG_LOOT", Fmt(LOOT_ITEM_SELF, "You receive loot: %s.", SampleLink(2)) },
+        { "CHAT_MSG_LOOT", Fmt(LOOT_ITEM_SELF_MULTIPLE, "You receive loot: %sx%d.", SampleLink(1), 5) },
+        { "CHAT_MSG_LOOT", Fmt(LOOT_ITEM, "%s receives loot: %s.", "Thrall", SampleLink(3)) },
+        { "CHAT_MSG_MONEY", Fmt(YOU_LOOT_MONEY, "You loot %s", "1 Gold, 23 Silver, 45 Copper") },
+        { "CHAT_MSG_COMBAT_XP_GAIN", Fmt(COMBATLOG_XPGAIN_FIRSTPERSON, "%s dies, you gain %d experience.", "Defias Thug", 120) },
+        { "CHAT_MSG_COMBAT_FACTION_CHANGE", Fmt(FACTION_STANDING_INCREASED, "Your %s reputation has increased by %d.", "Stormwind", 25) },
+        { "CHAT_MSG_SKILL", Fmt(SKILL_RANK_UP, "Your skill in %s has increased to %d.", "Mining", 75) },
+        { "CHAT_MSG_CHANNEL",
+            "WTS " .. SampleLink(4) .. " - also selling " .. SampleLink(1) .. " stacks, PST!",
+            me, "", "2. Trade - City", me, "", 2, 2, "Trade - City", 0, 0, guid },
+    }
+    testing, testCount = true, 0
+    for _, e in ipairs(events) do
+        pcall(Dispatch, unpack(e))
+    end
+    testing = false
+    view:ScrollToBottom()
+    ns.Print("Added %d sample lines (message types switched off in the options are skipped).", testCount)
+    if self:IsCollapsed() then
+        ns.Print("The right panel is hidden: /dualchat toggle shows it.")
+    end
+end
 
 local function RegisterMessageEvents()
     ev:UnregisterAllEvents()
@@ -267,9 +332,10 @@ end
 --  Frames
 -------------------------------------------------------------------------------
 local function NewView()
+    local pad = ns.Skin.Padding() + 2
     local v = ns.NewLineView(content)
-    v:SetPoint("TOPLEFT", content, "TOPLEFT", 6, -3)
-    v:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -6, 4)
+    v:SetPoint("TOPLEFT", content, "TOPLEFT", pad, -3)
+    v:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -pad, pad)
     v:SetScript("OnHyperlinkEnter", OnLinkEnter)
     v:SetScript("OnHyperlinkLeave", OnLinkLeave)
     v:SetScript("OnHyperlinkClick", OnLinkClick)
@@ -289,18 +355,36 @@ local function NewTitle()
     return t
 end
 
+-- Message font size: 0 follows the main chat window's font size.
+local function FontSize()
+    local size = DB().fontSize or 0
+    if size > 0 then return size end
+    local ok, _, mainSize = pcall(GetChatWindowInfo, 1)
+    if ok and type(mainSize) == "number" and not ns.IsSecret(mainSize) and mainSize > 0 then
+        return mainSize
+    end
+    return 12
+end
+
 function RP:UpdateTitle()
     if not title then return end
     local name = DB().title
     if not name or name == "" then name = "Loot / Trade" end
-    ns.SetFont(title.text, 11)
+    local stripFill, textColor, lineColor, size = ns.Skin.TitleStyle()
+    local r, g, b, a = ns.ChatBgColor()
+    if stripFill then
+        strip.bg:SetColorTexture(stripFill[1], stripFill[2], stripFill[3], stripFill[4])
+    else
+        strip.bg:SetColorTexture(r, g, b, 0)
+    end
+    ns.SetFont(title.text, size)
     title.text:SetText(name)
-    title.text:SetTextColor(1, 1, 1, 1)
+    title.text:SetTextColor(textColor[1], textColor[2], textColor[3], textColor[4])
     title:ClearAllPoints()
-    title:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", 4, 0)
+    title:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", ns.Skin.Padding(), 0)
     title:SetSize(max(40, title.text:GetStringWidth() + 20), strip:GetHeight())
-    local ar, ag, ab = ns.AccentColor()
-    title.line:SetColorTexture(ar, ag, ab, 1)
+    title.line:SetShown(lineColor ~= nil)
+    if lineColor then title.line:SetColorTexture(lineColor[1], lineColor[2], lineColor[3], lineColor[4]) end
 end
 
 local function ReplaySavedLines()
@@ -334,6 +418,13 @@ local function ApplyPanelSize()
 end
 
 function RP:GetFrame() return panel end
+
+-- Fade.lua: a fully faded panel must not catch clicks or the mouse wheel.
+function RP:SetMouseEnabled(on)
+    if not view then return end
+    view.frame:EnableMouse(on)
+    view.frame:EnableMouseWheel(on)
+end
 function RP:IsCollapsed() return CDB().collapsed == true end
 
 function RP:ApplyLayout()
@@ -341,10 +432,7 @@ function RP:ApplyLayout()
     panel:SetShown(ns.db.enabled)
     ApplyPanelSize()
     ApplyPanelPoint()
-    local r, g, b, a = ns.ChatBgColor()
-    panel.bg:SetColorTexture(r, g, b, a)
-    strip.bg:SetColorTexture(r, g, b, DB().stripAlpha or a)
-    view:ApplyStyle(DB().fontSize, DB().maxLines)
+    view:ApplyStyle(FontSize(), DB().maxLines)
     -- Saved history follows a lowered "Saved Lines" setting right away.
     local keep = max(0, DB().historyLines or 0)
     local h = SavedLines()
@@ -352,8 +440,8 @@ function RP:ApplyLayout()
     local collapsed = self:IsCollapsed() and not ns.IsUnlockActive()
     content:SetShown(not collapsed)
     strip:SetShown(not collapsed)
-    panel.bg:SetShown(not collapsed)
-    panel.border:SetShown(not collapsed)
+    ns.Skin.Paint(panel.skin, not collapsed)
+    if panel.divider then panel.divider:SetShown(not collapsed) end
     self:UpdateTitle()
     RegisterMessageEvents()
 end
@@ -374,17 +462,21 @@ function RP:Create()
     panel:SetFrameStrata("LOW")
     panel:SetFrameLevel(1)
     panel:SetClampedToScreen(true)
-    panel.bg = panel:CreateTexture(nil, "BACKGROUND")
-    panel.bg:SetAllPoints()
-    panel.border = CreateFrame("Frame", nil, panel)
-    panel.border:SetAllPoints()
-    ns.AddBorder(panel.border, 1, 1, 1, 0.12)
+    panel.skin = ns.Skin.New(panel)
 
+    -- Title strip, inside the frame's border in the WoW Forever look.
+    local inset = ns.Skin.Look() == "forever" and 3 or 0
     strip = CreateFrame("Frame", nil, panel)
-    strip:SetPoint("TOPLEFT")
-    strip:SetPoint("TOPRIGHT")
+    strip:SetPoint("TOPLEFT", inset, -inset)
+    strip:SetPoint("TOPRIGHT", -inset, -inset)
     strip.bg = strip:CreateTexture(nil, "BACKGROUND")
     strip.bg:SetAllPoints()
+    panel.divider = ns.Skin.NewDivider(panel.skin)
+    if panel.divider then
+        local pad = ns.Skin.Padding()
+        panel.divider:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", pad, -2)
+        panel.divider:SetPoint("BOTTOMRIGHT", strip, "BOTTOMRIGHT", -pad, -2)
+    end
 
     content = CreateFrame("Frame", nil, panel)
     content:SetPoint("TOPLEFT", strip, "BOTTOMLEFT")
@@ -392,7 +484,7 @@ function RP:Create()
 
     title = NewTitle()
     view = NewView()
-    view:ApplyStyle(DB().fontSize, DB().maxLines)  -- font must exist before any AddMessage
+    view:ApplyStyle(FontSize(), DB().maxLines)  -- font must exist before any AddMessage
     filterProxy = view.frame  -- filters get a real frame as `self`
 end
 
@@ -447,4 +539,12 @@ function RP:Init()
     ReplaySavedLines()
     view:ScrollToBottom()
     RegisterUnlock()
+    -- Font size 0 follows the main chat's size. Blizzard's tab menu changes
+    -- it without any event, so check it every few seconds (one cheap read).
+    C_Timer.NewTicker(3, function()
+        if view and (DB().fontSize or 0) == 0 then
+            local size = FontSize()
+            if size ~= view.fontSize then view:ApplyStyle(size, DB().maxLines) end
+        end
+    end)
 end
