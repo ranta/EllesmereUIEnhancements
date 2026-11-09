@@ -1,0 +1,17 @@
+## Interface: 120000, 120001, 120005, 120007, 120100, 120105, 16001
+## Title: |cff0cd29fEllesmereUI|r Dual Chat
+## Notes: ElvUI-style read-only right chat panel (loot, Trade, ...) and data bars for EllesmereUI Chat.
+## Author: Eemeli
+## Version: 0.6.0
+## Dependencies: EllesmereUI
+## OptionalDeps: EllesmereUIChat
+## SavedVariables: EllesmereUIDualChatDB
+## SavedVariablesPerCharacter: EllesmereUIDualChatCharDB
+## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
+
+Core.lua
+LineView.lua
+RightPanel.lua
+Setup.lua
+DataBars.lua
+Options.lua
