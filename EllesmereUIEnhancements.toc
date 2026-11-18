@@ -1,6 +1,6 @@
 ## Interface: 120000, 120001, 120005, 120007, 120100, 120105, 16001
 ## Title: |cff0cd29fEllesmereUI|r Enhancements
-## Notes: Personal enhancements to EllesmereUI: Dual Chat (ElvUI-style read-only right chat panel and data bars) and Bags tweaks (merge the reagent bag).
+## Notes: Personal enhancements to EllesmereUI: Dual Chat (ElvUI-style read-only right chat panel and data bars), Bags tweaks (merge the reagent bag) and wider unit tooltips.
 ## Author: Eemeli
 ## Version: 1.0.0
 ## Dependencies: EllesmereUI
@@ -23,6 +23,9 @@ DualChat\Options.lua
 
 # Bags
 Bags\MergeReagents.lua
+
+# Tooltip
+Tooltip\WrapWidth.lua
 
 # Registers the options modules above (keep last)
 Options.lua
