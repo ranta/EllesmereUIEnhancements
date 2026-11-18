@@ -1,17 +1,24 @@
 -------------------------------------------------------------------------------
 --  EllesmereUIEnhancements - Nameplates: Target On Top (db.npTargetOnTop)
 --
---  EllesmereUI nameplates are drawn on the MEDIUM frame strata, the same layer
---  as chat and most addon windows, so the target's plate often ends up hidden
---  behind them. This lifts the current target's plate (and everything on it)
---  to a higher strata (db.npTargetStrata, default DIALOG) and puts it back
---  when it stops being the target.
+--  The target's nameplate is often hidden behind chat and addon windows. A
+--  nameplate's whole frame tree is drawn as one unit in the game's nameplate
+--  layer, under the normal UI, so no strata set inside it can lift it above
+--  the UI (EllesmereUI's own "Casts In Front of Nameplates" notes the same).
 --
---  How: SetFrameStrata on the plate's root frame carries down to all its child
---  frames. EllesmereUI sets some children's strata itself (raised aura slots,
---  the cast bar lift, ...), so every SetFrameStrata EllesmereUI makes on a
---  plate frame is post-hooked: the value it asked for is remembered (to put
---  back later) and, while that plate is the target, overridden again with ours.
+--  How: while a plate is the target, it is moved out of the Blizzard nameplate
+--  into a holder frame under UIParent at db.npTargetStrata (default DIALOG):
+--  * Position: the plate keeps its anchor to the nameplate, and anchors work
+--    across parents, so it still follows the unit with no per-frame code.
+--  * Size / visibility: the holder ignores UIParent's scale and copies the
+--    nameplate's effective scale, alpha and visibility every frame (one small
+--    OnUpdate, only while a plate is lifted).
+--  * Strata: SetFrameStrata on the plate carries down to its child frames.
+--    EllesmereUI sets some children's strata itself (raised aura slots, the
+--    cast bar lift, ...), so its SetFrameStrata calls on plate frames are
+--    post-hooked: the value it asked for is remembered (to put back later)
+--    and, while the plate is lifted, overridden again with ours.
+--  It is put back into its nameplate when it stops being the target.
 --  Nothing in EllesmereUI is edited.
 -------------------------------------------------------------------------------
 local ADDON_NAME, ns = ...
@@ -26,6 +33,36 @@ local db, npNS
 
 local raised        -- the plate currently lifted (nil if none)
 local raisedStrata  -- the strata it was lifted to
+local raisedUnit    -- its unit token (EllesmereUI clears plate.unit on release)
+local homeParent    -- the Blizzard nameplate it came from
+local isSecret = _G.issecretvalue
+
+-- Holder under UIParent the lifted plate lives in. Ignores UIParent's scale and
+-- copies the nameplate's, so the plate keeps its exact on-nameplate size.
+local holder = CreateFrame("Frame", nil, UIParent)
+holder:SetIgnoreParentScale(true)
+holder:SetSize(1, 1)
+holder:SetPoint("CENTER")
+holder:EnableMouse(false)
+
+-- Mirrors the nameplate's scale / alpha / visibility onto the holder. A
+-- separate frame, so it keeps running while the holder is faded out.
+local driver = CreateFrame("Frame")
+driver:Hide()
+driver:SetScript("OnUpdate", function()
+    local np = homeParent
+    if not np then return end
+    local ok, s = pcall(np.GetEffectiveScale, np)
+    if ok and s and not (isSecret and isSecret(s)) and s > 0 and holder:GetScale() ~= s then
+        holder:SetScale(s)
+    end
+    local a = 0
+    if np:IsVisible() then
+        local okA, ea = pcall(np.GetEffectiveAlpha, np)
+        a = (okA and ea and not (isSecret and isSecret(ea))) and ea or 1
+    end
+    if holder:GetAlpha() ~= a then holder:SetAlpha(a) end
+end)
 local busy = false  -- our own SetFrameStrata calls (skip the hook)
 local wanted = setmetatable({}, { __mode = "k" })  -- frame -> strata EllesmereUI set
 local hooked = setmetatable({}, { __mode = "k" })
@@ -72,9 +109,16 @@ end
 local function Lower()
     local plate = raised
     if not plate then return end
-    raised, raisedStrata = nil, nil
+    local home = homeParent
+    raised, raisedStrata, raisedUnit, homeParent = nil, nil, nil, nil
+    driver:Hide()
     local base = wanted[plate] or "MEDIUM"
     busy = true
+    -- Back into its nameplate, unless EllesmereUI already moved it (recycled
+    -- for another unit: its SetUnit parents it to the new nameplate).
+    if plate:GetParent() == holder then
+        if home then plate:SetParent(home) else plate:Hide() end
+    end
     -- Parents first: the root's strata carries down, then each child that
     -- EllesmereUI gave its own strata gets that back.
     Walk(plate, function(f)
@@ -85,11 +129,20 @@ local function Lower()
 end
 
 local function Raise(plate)
+    local home = plate:GetParent()
+    if not home or home == holder then return end
     local strata = db.npTargetStrata or DEFAULTS.npTargetStrata
     Walk(plate, Track)
-    raised, raisedStrata = plate, strata
+    raised, raisedStrata, raisedUnit, homeParent = plate, strata, plate.unit, home
+    holder:SetFrameStrata(strata)
+    driver:GetScript("OnUpdate")()  -- scale / alpha right away, not a frame late
+    driver:Show()
     busy = true
+    -- Keeps its anchor to the nameplate (anchors work across parents)
+    local level = plate:GetFrameLevel()
+    plate:SetParent(holder)
     plate:SetFrameStrata(strata)  -- carries down to every child
+    plate:SetFrameLevel(level)
     busy = false
 end
 
@@ -175,7 +228,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         return
     end
-    if event == "NAME_PLATE_UNIT_REMOVED" and raised and raised.unit == arg1 then
+    if event == "NAME_PLATE_UNIT_REMOVED" and raised and raisedUnit == arg1 then
         -- The plate goes back to EllesmereUI's pool: hand it back as it was.
         Lower()
     end
