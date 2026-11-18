@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
---  EllesmereUIDualChat - Right panel (read-only message panel)
+--  EllesmereUIEnhancements - Dual Chat: Right panel (read-only message panel)
 --
 --  ElvUI's right chat, rebuilt as our OWN frames: a panel with a single
 --  "Loot / Trade" title strip and one combined message view (LineView.lua), fed

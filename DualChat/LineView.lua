@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
---  EllesmereUIDualChat - LineView: a minimal chat line renderer with
+--  EllesmereUIEnhancements - Dual Chat: LineView: a minimal chat line renderer with
 --  working hyperlinks.
 --
 --  Why not a ScrollingMessageFrame: on this client a Lua-created SMF gets no

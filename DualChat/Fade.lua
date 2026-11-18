@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
---  EllesmereUIDualChat - Fade with the main chat
+--  EllesmereUIEnhancements - Dual Chat: Fade with the main chat
 --
 --  EllesmereUI Chat fades its panels when idle (and hides them by its
 --  visibility rules). There is no public event for that, so we read the

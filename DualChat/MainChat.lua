@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
---  EllesmereUIDualChat - Main chat clean-up
+--  EllesmereUIEnhancements - Dual Chat: Main chat clean-up
 --
 --  Optional: take the categories the right panel shows out of the MAIN chat
 --  (ElvUI does the same when it sets up its right chat), and put them back.

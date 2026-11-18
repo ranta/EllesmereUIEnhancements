@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
---  EllesmereUIDualChat - Data bars (ElvUI's LeftChatDataPanel /
+--  EllesmereUIEnhancements - Dual Chat: Data bars (ElvUI's LeftChatDataPanel /
 --  RightChatDataPanel).
 --
 --  Left bar hangs under EllesmereUIChat's main chat panel (our frame anchored

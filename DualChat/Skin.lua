@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
---  EllesmereUIDualChat - Skin: draw our panel and data bars in the same look
+--  EllesmereUIEnhancements - Dual Chat: Skin: draw our panel and data bars in the same look
 --  as EllesmereUI Chat.
 --
 --  The look is read from EllesmereUI Chat's settings once per session (it is

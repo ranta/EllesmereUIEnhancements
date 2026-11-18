@@ -1,0 +1,25 @@
+## Interface: 120000, 120001, 120005, 120007, 120100, 120105, 16001
+## Title: |cff0cd29fEllesmereUI|r Enhancements
+## Notes: Personal enhancements to EllesmereUI: Dual Chat (ElvUI-style read-only right chat panel and data bars).
+## Author: Eemeli
+## Version: 1.0.0
+## Dependencies: EllesmereUI
+## OptionalDeps: EllesmereUIChat
+## SavedVariables: EllesmereUIDualChatDB
+## SavedVariablesPerCharacter: EllesmereUIDualChatCharDB
+## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
+
+Init.lua
+
+# Dual Chat
+DualChat\Core.lua
+DualChat\Skin.lua
+DualChat\LineView.lua
+DualChat\RightPanel.lua
+DualChat\MainChat.lua
+DualChat\DataBars.lua
+DualChat\Fade.lua
+DualChat\Options.lua
+
+# Registers the options modules above (keep last)
+Options.lua

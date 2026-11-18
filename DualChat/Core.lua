@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
---  EllesmereUIDualChat - Core
+--  EllesmereUIEnhancements - Dual Chat: Core
 --
 --  Companion to EllesmereUI Chat: an ElvUI-style right panel that SHOWS
 --  loot / trade / etc. messages read-only, plus data bars under both chats.
@@ -239,7 +239,7 @@ SlashCmdList.EUIDUALCHAT = function(msg)
         ns.Print(HELP)
     else
         if InCombatLockdown() then ns.Print("Options can't open in combat."); return end
-        if EUI.OpenPlugin and EUI.OpenPlugin(ADDON_NAME) then return end
+        if EUI.OpenPlugin and EUI.OpenPlugin(ADDON_NAME, "DualChat") then return end
         ns.Print(HELP)
     end
 end
