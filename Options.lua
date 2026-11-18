@@ -45,12 +45,21 @@ local function BuildLayout(parent, y)
     _, h = W:Toggle(parent, "Fade With Main Chat", y,
         function() return R().fadeWithChat end, Set(function(v) R().fadeWithChat = v end),
         "The panel and data bars follow EllesmereUI Chat's idle fade and visibility. Hovering the panel shows it fully."); y = y - h
+    _, h = W:Slider(parent, "Auto Scroll Down (sec)", y, 0, 120, 1,
+        function() return R().autoScroll end, Set(function(v) R().autoScroll = v end),
+        "After scrolling up, jump back to the newest line once the panel has been left alone this long. 0 turns it off."); y = y - h
+    _, h = W:Slider(parent, "Main Chat Auto Scroll Down (sec)", y, 0, 120, 1,
+        function() return ns.db.mainAutoScroll end, Set(function(v) ns.db.mainAutoScroll = v end),
+        "The same for the main chat windows: scrolled up and left alone this long, they jump back to the newest line. 0 turns it off."); y = y - h
 
     _, h = W:SectionHeader(parent, "ACTIONS", y); y = y - h
     _, h = W:Button(parent, "Reset Panel Position", y, function()
         if Prebuild() then return end
         R().position = nil
         ns.Refresh()
+    end); y = y - h
+    _, h = W:Button(parent, "Mirror Main Chat To Panel", y, function()
+        if not Prebuild() then ns.MainChat.ConfirmMirror() end
     end); y = y - h
 
     return math.abs(y)

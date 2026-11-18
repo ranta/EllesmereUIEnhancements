@@ -29,6 +29,7 @@ ns.DC = true  -- the other files return early unless Core got this far
 -------------------------------------------------------------------------------
 ns.DEFAULTS = {
     enabled = true,
+    mainAutoScroll = 15,         -- main chat: seconds idle before scrolling back down (0 = off)
     right = {
         width = 412,
         height = 180,
@@ -40,12 +41,12 @@ ns.DEFAULTS = {
         shown = {
             loot = true, money = true, currency = true, xp = true,
             honor = true, rep = true, skill = true, tradeskill = false,
-            trade = true,
+            appearance = true, trade = true,
         },
         fontSize = 0,            -- 0 = same as the main chat window
         fadeWithChat = true,     -- follow EllesmereUI Chat's idle fade / visibility
         timestamps = true,       -- uses Blizzard's timestamp format setting
-        maxLines = 500,
+        maxLines = 500, autoScroll = 15,
         historyLines = 100,      -- lines kept across reloads (0 = off)
     },
     bars = {
@@ -207,6 +208,7 @@ boot:SetScript("OnEvent", function(self, event, arg1)
     elseif event == "PLAYER_LOGIN" then
         if ns.RightPanel then ns.RightPanel:Init() end
         if ns.DataBars then ns.DataBars:Init() end
+        if ns.MainChat then ns.MainChat.InitAutoScroll() end
         ns.Refresh()
         self:UnregisterEvent("PLAYER_LOGIN")
     end
@@ -215,7 +217,7 @@ end)
 -------------------------------------------------------------------------------
 --  Slash command
 -------------------------------------------------------------------------------
-local HELP = "/dualchat [options] | test | toggle | clear | reset"
+local HELP = "/dualchat [options] | test | toggle | clear | reset | mirror"
 SLASH_EUIDUALCHAT1 = "/dualchat"
 SLASH_EUIDUALCHAT2 = "/euidc"
 SlashCmdList.EUIDUALCHAT = function(msg)
@@ -231,6 +233,8 @@ SlashCmdList.EUIDUALCHAT = function(msg)
         ns.db.right.position = nil
         ns.Refresh()
         ns.Print("Right panel position reset.")
+    elseif msg == "mirror" then
+        ns.MainChat.ConfirmMirror()
     elseif msg == "help" then
         ns.Print(HELP)
     else

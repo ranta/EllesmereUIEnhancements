@@ -33,12 +33,49 @@ local CATS = {
     { key = "rep",        label = "Reputation",      events = { "CHAT_MSG_COMBAT_FACTION_CHANGE" }, group = "COMBAT_FACTION_CHANGE", color = "COMBAT_FACTION_CHANGE" },
     { key = "skill",      label = "Skill-ups",       events = { "CHAT_MSG_SKILL" },                 group = "SKILL",                 color = "SKILL" },
     { key = "tradeskill", label = "Crafting",        events = { "CHAT_MSG_TRADESKILLS" },           group = "TRADESKILLS",           color = "TRADESKILLS" },
+    -- System messages: only the lines matching `match` (Blizzard's own global
+    -- strings, English fallback). No group: SYSTEM can't leave the main chat.
+    { key = "appearance", label = "Appearance collection", events = { "CHAT_MSG_SYSTEM" }, color = "SYSTEM",
+      match = {
+          { "ERR_LEARN_TRANSMOG_S",   "%s has been added to your appearance collection." },
+          { "ERR_REVOKE_TRANSMOG_S",  "%s has been removed from your appearance collection." },
+      } },
     { key = "trade",      label = "Trade channel",   channel = { id = 2,  name = "trade" } },
 }
 ns.CATS = CATS
+
+-- Global-string format ("%s has been added ...") -> anchored Lua pattern.
+local function FormatToPattern(fmt)
+    -- Placeholders (%s, %d, positional %1$s) become markers first, then the
+    -- rest is escaped, then the markers become captures-free wildcards.
+    local p = fmt:gsub("%%%d?%$?s", "\1"):gsub("%%%d?%$?d", "\2")
+    p = p:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
+    p = p:gsub("\1", ".+"):gsub("\2", "%%d+")
+    return "^" .. p .. "$"
+end
+
 local CAT_BY_EVENT = {}
 for _, c in ipairs(CATS) do
     for _, e in ipairs(c.events or {}) do CAT_BY_EVENT[e] = c end
+    if c.match then
+        local pats = {}
+        for _, m in ipairs(c.match) do
+            local fmt = _G[m[1]]
+            if type(fmt) ~= "string" then fmt = m[2] end
+            pats[#pats + 1] = FormatToPattern(fmt)
+        end
+        c.patterns = pats
+    end
+end
+
+-- Categories with `match` only take the lines one of their patterns fits.
+local function MatchesCat(cat, text)
+    if not cat.patterns then return true end
+    if type(text) ~= "string" or ns.IsSecret(text) then return false end
+    for _, p in ipairs(cat.patterns) do
+        if text:find(p) then return true end
+    end
+    return false
 end
 
 local panel, content, strip, title, view = nil, nil, nil, nil, nil
@@ -188,6 +225,7 @@ end
 local function OnSystemish(event, ...)
     local cat = CAT_BY_EVENT[event]
     if not cat or not IsShownCat(cat) then return end
+    if not MatchesCat(cat, (...)) then return end
     local drop, a = RunFilters(event, ...)
     if drop then return end
     local text = a[1]
@@ -248,6 +286,7 @@ function RP:Test()
         { "CHAT_MSG_COMBAT_XP_GAIN", Fmt(COMBATLOG_XPGAIN_FIRSTPERSON, "%s dies, you gain %d experience.", "Defias Thug", 120) },
         { "CHAT_MSG_COMBAT_FACTION_CHANGE", Fmt(FACTION_STANDING_INCREASED, "Your %s reputation has increased by %d.", "Stormwind", 25) },
         { "CHAT_MSG_SKILL", Fmt(SKILL_RANK_UP, "Your skill in %s has increased to %d.", "Mining", 75) },
+        { "CHAT_MSG_SYSTEM", Fmt(ERR_LEARN_TRANSMOG_S, "%s has been added to your appearance collection.", SampleLink(4)) },
         { "CHAT_MSG_CHANNEL",
             "WTS " .. SampleLink(4) .. " - also selling " .. SampleLink(1) .. " stacks, PST!",
             me, "", "2. Trade - City", me, "", 2, 2, "Trade - City", 0, 0, guid },
@@ -306,6 +345,20 @@ local function OnLinkLeave() GameTooltip:Hide() end
 local pinnedLink
 local function OnLinkClick(self, link, text, button)
     local kind = LinkType(link)
+    -- Profession links ([Enchanting]) open the linking player's recipe list.
+    -- Only Blizzard's SetItemRef knows how; it shows a UI panel, so never in
+    -- combat (a panel opened from addon code there can be blocked).
+    if kind == "trade" then
+        -- Shift-click would make SetItemRef write into the chat edit box,
+        -- which taints it (the panel never links into chat).
+        if IsShiftKeyDown() then return end
+        if InCombatLockdown() then
+            ns.Print("Profession links can't be opened in combat.")
+        elseif SetItemRef then
+            pcall(SetItemRef, link, text, button, DEFAULT_CHAT_FRAME)
+        end
+        return
+    end
     if not TOOLTIP_LINKS[kind] then return end
     if IsControlKeyDown() and kind == "item" and DressUpItemLink then
         pcall(DressUpItemLink, link)
@@ -404,6 +457,10 @@ end
 
 local function ApplyPanelPoint()
     local p = DB().position
+    -- The screen clamp also covers the right data bar hanging under the
+    -- panel (a negative bottom inset grows the clamp box downward), so no
+    -- drag or saved spot can push the bar off the bottom of the screen.
+    panel:SetClampRectInsets(0, 0, 0, -BarReserve())
     panel:ClearAllPoints()
     if p and p.point then
         panel:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
@@ -550,5 +607,16 @@ function RP:Init()
             local size = FontSize()
             if size ~= view.fontSize then view:ApplyStyle(size, DB().maxLines) end
         end
+    end)
+    -- Scrolled up and left alone: jump back to the newest line after the
+    -- configured idle time (0 = never). Hovering the panel counts as reading.
+    C_Timer.NewTicker(1, function()
+        local delay = DB().autoScroll or 0
+        if not view or delay <= 0 or view.offset == 0 then return end
+        if view.frame:IsVisible() and view.frame:IsMouseOver() then
+            view.lastScroll = GetTime()
+            return
+        end
+        if GetTime() - (view.lastScroll or 0) >= delay then view:ScrollToBottom() end
     end)
 end

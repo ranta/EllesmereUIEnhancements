@@ -53,7 +53,8 @@ function ns.NewLineView(parent)
         if IsShiftKeyDown() then
             if delta > 0 then v:ScrollToTop() else v:ScrollToBottom() end
         else
-            local step = IsControlKeyDown() and 5 or 1
+            -- 3 lines a notch, like EllesmereUI Chat; Ctrl scrolls 10.
+            local step = IsControlKeyDown() and 10 or 3
             for _ = 1, step do
                 if delta > 0 then v:ScrollUp() else v:ScrollDown() end
             end
@@ -99,7 +100,11 @@ function View:Clear()
     self:Redraw()
 end
 
+-- Last time the player scrolled (the auto scroll-down idle clock).
+local function Touch(self) self.lastScroll = GetTime() end
+
 function View:ScrollUp()
+    Touch(self)
     if self.offset < #self.lines - 1 then
         self.offset = self.offset + 1
         self:Redraw()
@@ -107,6 +112,7 @@ function View:ScrollUp()
 end
 
 function View:ScrollDown()
+    Touch(self)
     if self.offset > 0 then
         self.offset = self.offset - 1
         self:Redraw()
@@ -114,6 +120,7 @@ function View:ScrollDown()
 end
 
 function View:ScrollToTop()
+    Touch(self)
     self.offset = max(0, #self.lines - 1)
     self:Redraw()
 end

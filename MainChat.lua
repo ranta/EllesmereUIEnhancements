@@ -162,3 +162,162 @@ function MainChat.ConfirmRestore()
         "Restore & Reload",
         WriteRestore)
 end
+
+-------------------------------------------------------------------------------
+--  Mirror: size the main chat like the right panel and place it at the mirror
+--  image of the panel's spot (same gap from the left screen edge as the panel
+--  has from the right one, same height from the bottom).
+--
+--  EllesmereUI Chat owns ChatFrame1's rect: it keeps chatPosition / chatSize
+--  in its own settings and applies them through its own taint-safe anchor
+--  path (never SetSize on ChatFrame1, which taints the dock). Moving the frame
+--  from here would fight that and taint chat, so we only write those two
+--  settings and reload; EllesmereUI Chat places the window on login, exactly
+--  as if it had been dragged and resized there with its own grip.
+-------------------------------------------------------------------------------
+local MIN_W, MIN_H = 220, 100 -- EllesmereUI Chat's own resize grip limits
+
+-- A frame's rect in screen pixels: left, bottom, right, top (nil when
+-- unresolved or secret; also when hidden if mustShow). ChatFrame1 itself can
+-- be hidden while another tab is selected and still has its rect.
+local function ScreenRect(f, mustShow)
+    if not f or (mustShow and not f:IsShown()) then return nil end
+    local l, b, w, h = f:GetRect()
+    if not (l and b and w and h) or ns.IsSecret(l, b, w, h) then return nil end
+    local s = f:GetEffectiveScale()
+    return l * s, b * s, (l + w) * s, (b + h) * s
+end
+
+local function EUIChatData(cf)
+    local cfd = EUI._chatCFD
+    if type(cfd) ~= "function" then return nil end
+    local ok, d = pcall(cfd, cf)
+    return ok and type(d) == "table" and d or nil
+end
+
+-- The chatPosition / chatSize that mirror the right panel, or nil + reason.
+local function MirrorTarget()
+    local cfg = ns.ChatSettings()
+    if not (ns.EUIChatLoaded() and cfg) then return nil, "EllesmereUI Chat isn't loaded." end
+    if ns.IsUnlockActive() then return nil, "Close Unlock Mode first." end
+    local RP = ns.RightPanel
+    if not ns.db.enabled or RP:IsCollapsed() then return nil, "Show the right panel first." end
+
+    local cf1 = _G.ChatFrame1
+    local d = EUIChatData(cf1)
+    local pl, pb, pr, pt = ScreenRect(RP:GetFrame(), true)
+    local cl, cb, cr, ct = ScreenRect(cf1)
+    local gl, gb, gr, gt = ScreenRect(d and d.bg)
+    if not (pl and cl and gl) then return nil, "Can't read the window positions right now." end
+
+    -- The tab row sits on Blizzard's dock above the panel background: the
+    -- main chat's visible top is the tabs' top, so the right panel's height
+    -- (title strip included) maps onto background + tabs.
+    -- EllesmereUI Chat draws its own tabs: each sits on the bottom of
+    -- Blizzard's (invisible) tab and is its own tab height tall, which is
+    -- shorter than Blizzard's 26px dock. The Blizzard look shows Blizzard's
+    -- tab itself.
+    local _, tb, _, tt = ScreenRect(_G.ChatFrame1Tab)
+    if tb then
+        local forever = ns.Skin.Look() == "forever"
+        local top = tt
+        if forever or not cfg.useBlizzardStyle then
+            local tabH = (cfg.useClassicStyle and 32) or (forever and 28) or (cfg.tabHeight or 24)
+            top = tb + tabH * d.bg:GetEffectiveScale()
+        end
+        if top > gt then gt = top end
+    end
+
+    -- How far the visible chat panel reaches past ChatFrame1 on each side
+    -- (tab row, input box, padding), so the PANEL ends up the panel's size.
+    local il, ib, ir, it = cl - gl, cb - gb, gr - cr, gt - ct
+
+    -- A sidebar on the panel's left counts toward the gap from the screen
+    -- edge, so the whole main chat sits as far in as the right panel.
+    -- A sidebar set to "never" stays a shown (invisible) frame, so go by the
+    -- setting, not the frame: only a left sidebar that can appear counts.
+    local side = 0
+    if not cfg.sidebarRight and (cfg.sidebarVisibility or "always") ~= "never" then
+        local sl = ScreenRect(d.sidebar, true)
+        if sl and sl < gl then side = gl - sl end
+    end
+
+    local screenW = UIParent:GetWidth() * UIParent:GetEffectiveScale()
+    local left = (screenW - pr) + side
+    local w = (pr - pl) - il - ir
+    local h = (pt - pb) - ib - it
+    local x = left + il
+    local y = pb + ib
+
+    local s = cf1:GetEffectiveScale()
+    w, h = math.max(MIN_W, math.floor(w / s + 0.5)), math.max(MIN_H, math.floor(h / s + 0.5))
+    return { point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = x / s, y = y / s }, { w = w, h = h }
+end
+
+function MainChat.ConfirmMirror()
+    if InCombatLockdown() then ns.Print("Not in combat."); return end
+    local pos, size = MirrorTarget()
+    if not pos then ns.Print(size); return end
+    ConfirmReload("Dual Chat",
+        "Resize the main chat to the right panel's size and move it to the mirrored spot on the left?\n\nThis reloads your UI. You can still move and resize it afterwards as usual.",
+        "Mirror & Reload",
+        function()
+            local cfg = ns.ChatSettings()
+            if not cfg then return end
+            cfg.chatPosition = pos
+            cfg.chatSize = size
+        end)
+end
+
+-------------------------------------------------------------------------------
+--  Auto scroll-down for the main chat windows: a window scrolled back and
+--  left alone jumps back to the newest line after db.mainAutoScroll seconds.
+--
+--  Read-only polling plus the window's own ScrollToBottom method, the same
+--  call EllesmereUI Chat's wheel handler makes; its post-hooks carry the
+--  scroll into its own view. No hooks or writes into Blizzard chat here.
+--  The clock restarts whenever the window's scroll position changes (wheel,
+--  scrollbar, page keys) and while the mouse is over the chat.
+-------------------------------------------------------------------------------
+local lastOffset, lastCount, lastChange = {}, {}, {}
+
+local function MouseOverChat(cf)
+    if cf:IsMouseOver() then return true end
+    local bg = ns.GetEUIPanel(cf)
+    return bg and bg:IsVisible() and bg:IsMouseOver() or false
+end
+
+local function AutoScrollTick()
+    local delay = ns.db.mainAutoScroll or 0
+    if delay <= 0 then return end
+    local now = GetTime()
+    for i = 1, (NUM_CHAT_WINDOWS or 10) do
+        local cf = _G["ChatFrame" .. i]
+        if cf and cf:IsVisible() and cf.GetScrollOffset and cf.ScrollToBottom then
+            local off = cf:GetScrollOffset()
+            local count = cf.GetNumMessages and cf:GetNumMessages() or 0
+            if type(off) == "number" and type(count) == "number" and not ns.IsSecret(off, count) then
+                -- While scrolled back, new lines push the offset up by their
+                -- count to hold the view still: that is not the player scrolling.
+                local pushed = lastOffset[i] and lastOffset[i] > 0 and lastCount[i]
+                    and off - lastOffset[i] == count - lastCount[i]
+                lastCount[i] = count
+                if off ~= lastOffset[i] then
+                    lastOffset[i] = off
+                    if not pushed or not lastChange[i] then lastChange[i] = now end
+                end
+                if off > 0 then
+                    if MouseOverChat(cf) then
+                        lastChange[i] = now
+                    elseif now - lastChange[i] >= delay and not InCombatLockdown() then
+                        cf:ScrollToBottom()
+                    end
+                end
+            end
+        end
+    end
+end
+
+function MainChat.InitAutoScroll()
+    C_Timer.NewTicker(1, AutoScrollTick)
+end
