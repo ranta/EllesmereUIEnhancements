@@ -212,11 +212,14 @@ do
                     if not Prebuild() then RefreshBags() end
                 end,
                 "On: reagent bag items are sorted into the normal categories, and OneBag shows the reagent bag inside Main Bags. Off: EllesmereUI's own Reagent Bag category / section."); y = y - h
+            -- Other Bags features add their sections here (ns.bagsPageExtras)
+            for _, extra in ipairs(ns.bagsPageExtras or {}) do y = extra.build(parent, y) end
             return math.abs(y)
         end,
         onReset = function()
             db.mergeReagents = DEFAULTS.mergeReagents
             RefreshBags()
+            for _, extra in ipairs(ns.bagsPageExtras or {}) do extra.reset() end
         end,
     }
 end
